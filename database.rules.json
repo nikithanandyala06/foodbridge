@@ -1,0 +1,26 @@
+{
+  "rules": {
+    "users": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      ".indexOn": ["role"]
+    },
+    "donations": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      ".indexOn": ["status", "donorId", "acceptedBy", "assignedVolunteer"]
+    },
+    "reports": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      ".indexOn": ["type", "fromUid", "volunteerUid", "resolved"]
+    },
+    "notifications": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null",
+        ".indexOn": ["read"]
+      }
+    }
+  }
+}

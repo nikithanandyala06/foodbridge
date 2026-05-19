@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FoodBridge – Login</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+
+  <div class="auth-wrapper">
+    <!-- Brand Panel -->
+    <div class="auth-brand">
+      <div class="brand-logo">
+        <div class="logo-icon">🌾</div>
+        <div class="logo-text">FoodBridge</div>
+      </div>
+      <div class="brand-tagline">
+        Turning surplus<br />into <span>nourishment</span>
+      </div>
+      <p class="brand-desc">
+        An automated food redistribution network connecting donors, NGOs, and volunteers to reduce food waste and feed
+        communities in real time.
+      </p>
+      <div class="brand-stats">
+        <div class="brand-stat">
+          <div class="num" id="stat-donations">–</div>
+          <div class="lbl">Donations</div>
+        </div>
+        <div class="brand-stat">
+          <div class="num" id="stat-delivered">–</div>
+          <div class="lbl">Delivered</div>
+        </div>
+        <div class="brand-stat">
+          <div class="num" id="stat-users">–</div>
+          <div class="lbl">Users</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Auth Form Panel -->
+    <div class="auth-form-panel">
+      <div class="auth-card">
+        <h2>Welcome back 👋</h2>
+        <p class="auth-subtitle">Sign in or create your account to get started.</p>
+
+        <div class="auth-tabs">
+          <button class="auth-tab active" onclick="switchTab('login')">Sign In</button>
+          <button class="auth-tab" onclick="switchTab('register')">Register</button>
+        </div>
+
+        <!-- Login Form -->
+        <div id="login-form">
+          <div class="form-group">
+            <label>Email Address</label>
+            <input type="email" id="login-email" placeholder="you@example.com" autocomplete="email" />
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password" />
+          </div>
+          <button class="btn btn-primary btn-full mt-16" onclick="doLogin()">
+            Sign In →
+          </button>
+        </div>
+
+        <!-- Register Form -->
+        <div id="register-form" class="hidden">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="reg-name" placeholder="John Doe" />
+          </div>
+          <div class="form-group">
+            <label>Email Address</label>
+            <input type="email" id="reg-email" placeholder="you@example.com" />
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" id="reg-password" placeholder="Min. 6 characters" />
+          </div>
+          <div class="form-group">
+            <label>I am a...</label>
+            <select id="reg-role">
+              <option value="donor">🧑‍🤝‍🧑 Donor – I have surplus food to donate</option>
+              <option value="ngo">🏢 NGO – I manage food distribution</option>
+              <option value="volunteer">🚴 Volunteer – I deliver food</option>
+            </select>
+          </div>
+          <button class="btn btn-primary btn-full mt-16" onclick="doRegister()">
+            Create Account →
+          </button>
+        </div>
+
+        <p class="text-sm text-muted mt-12" style="text-align:center">
+          By continuing you agree to our terms of service.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/utils.js"></script>
+  <script>
+
+    // --- Tab Switch ---
+    function switchTab(tab) {
+      document.querySelectorAll('.auth-tab').forEach((el, i) => {
+        el.classList.toggle('active', (i === 0) === (tab === 'login'));
+      });
+      document.getElementById('login-form').classList.toggle('hidden', tab !== 'login');
+      document.getElementById('register-form').classList.toggle('hidden', tab !== 'register');
+    }
+
+    // --- Login ---
+    async function doLogin() {
+      const email = document.getElementById('login-email').value.trim();
+      const pass = document.getElementById('login-password').value;
+      if (!email || !pass) { showToast('Please fill all fields', 'error'); return; }
+
+      showLoading('Signing in...');
+      try {
+        const cred = await auth.signInWithEmailAndPassword(email, pass);
+        const snap = await db.ref('users/' + cred.user.uid).once('value');
+        const userData = snap.val();
+        hideLoading();
+        if (!userData) { showToast('User data not found', 'error'); return; }
+        redirectByRole(userData.role);
+      } catch (e) {
+        hideLoading();
+        showToast(e.message, 'error');
+      }
+    }
+
+    // --- Register ---
+    async function doRegister() {
+      const name = document.getElementById('reg-name').value.trim();
+      const email = document.getElementById('reg-email').value.trim();
+      const pass = document.getElementById('reg-password').value;
+      const role = document.getElementById('reg-role').value;
+
+      if (!name || !email || !pass) { showToast('Please fill all fields', 'error'); return; }
+      if (pass.length < 6) { showToast('Password must be at least 6 characters', 'error'); return; }
+
+      showLoading('Creating account...');
+      try {
+        const cred = await auth.createUserWithEmailAndPassword(email, pass);
+        await db.ref('users/' + cred.user.uid).set({ name, email, role, createdAt: Date.now() });
+        hideLoading();
+        showToast('Account created! Welcome to FoodBridge 🌾', 'success');
+        redirectByRole(role);
+      } catch (e) {
+        hideLoading();
+        showToast(e.message, 'error');
+      }
+    }
+
+    // --- Redirect ---
+    function redirectByRole(role) {
+      const map = { donor: 'pages/donor.html', ngo: 'pages/ngo.html', volunteer: 'pages/volunteer.html' };
+      window.location.href = map[role] || 'index.html';
+    }
+
+    // --- Auth Guard (redirect if already logged in) ---
+    auth.onAuthStateChanged(async user => {
+      if (user) {
+        const snap = await db.ref('users/' + user.uid).once('value');
+        const userData = snap.val();
+        if (userData) redirectByRole(userData.role);
+      }
+    });
+
+    // --- Live Stats on landing ---
+    db.ref('donations').once('value').then(snap => {
+      const data = snap.val() || {};
+      const donations = Object.values(data);
+      document.getElementById('stat-donations').textContent = donations.length;
+      document.getElementById('stat-delivered').textContent = donations.filter(d => d.status === 'delivered').length;
+    });
+    db.ref('users').once('value').then(snap => {
+      document.getElementById('stat-users').textContent = snap.numChildren();
+    });
+
+    // Enter key support
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        const loginForm = document.getElementById('login-form');
+        if (!loginForm.classList.contains('hidden')) doLogin();
+        else doRegister();
+      }
+    });
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>FoodBridge – NGO Dashboard</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    .volunteer-item { position: relative; }
+    .vol-distance {
+      font-size: 11px;
+      color: var(--amber);
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .vol-address {
+      font-size: 11px;
+      color: var(--text3);
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 220px;
+    }
+    .nearest-badge {
+      position: absolute;
+      top: 8px; right: 8px;
+      background: var(--green);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 10px;
+    }
+    .busy-badge {
+      position: absolute;
+      top: 8px; right: 8px;
+      background: #e05555;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 10px;
+    }
+    .volunteer-item.busy {
+      opacity: 0.5;
+      cursor: not-allowed;
+      pointer-events: none;
+      border: 1px dashed #e05555 !important;
+    }
+    .vol-busy-label {
+      font-size: 11px;
+      color: #e05555;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .vol-free-label {
+      font-size: 11px;
+      color: var(--green);
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .vol-track-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .vol-track-info { flex: 1; min-width: 0; }
+    .vol-track-name { font-weight: 600; font-size: 15px; }
+    .vol-track-addr { font-size: 12px; color: var(--text2); margin-top: 3px; word-break: break-word; }
+    .vol-track-time { font-size: 11px; color: var(--text3); margin-top: 2px; }
+    .pulse-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 3px rgba(109,181,122,0.3);
+      animation: pulse-anim 1.5s infinite;
+      flex-shrink: 0; margin-top: 4px;
+    }
+    @keyframes pulse-anim {
+      0%,100% { box-shadow: 0 0 0 3px rgba(109,181,122,0.3); }
+      50%      { box-shadow: 0 0 0 7px rgba(109,181,122,0.05); }
+    }
+    .report-card {
+      background: var(--surface); border:1px solid var(--border);
+      border-radius: var(--radius-sm); padding:16px; margin-bottom:12px;
+    }
+    .report-card.unhealthy { border-left:4px solid #e05555; }
+    .report-card.query { border-left:4px solid var(--amber); }
+    .report-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+    .report-title { font-weight:600; font-size:15px; }
+    .report-meta { font-size:12px; color:var(--text3); margin-top:4px; }
+    .report-body { font-size:13px; color:var(--text2); margin-top:8px; }
+    .report-actions { margin-top:10px; display:flex; gap:8px; }
+    .cancelled-tag { background:#e05555; color:#fff; font-size:11px; font-weight:700; padding:2px 8px; border-radius:10px; }
+  </style>
+</head>
+<body>
+
+<div id="loading-overlay" class="loading-overlay">
+  <div class="spinner"></div>
+  <div style="color:var(--text2);font-size:14px">Loading NGO dashboard...</div>
+</div>
+
+<div class="app-layout hidden" id="app">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-logo">
+        <div class="logo-icon">🌾</div>
+        <div class="logo-text">FoodBridge</div>
+      </div>
+    </div>
+    <div class="sidebar-user">
+      <div class="user-avatar">🏢</div>
+      <div class="user-info">
+        <div class="user-name" id="user-name">Loading...</div>
+        <div class="user-role">NGO</div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Menu</div>
+      <button class="nav-item active" id="nav-overview" onclick="showSection('overview')">
+        <span class="nav-icon">📊</span> Overview
+      </button>
+      <button class="nav-item" id="nav-pending" onclick="showSection('pending')">
+        <span class="nav-icon">⏳</span> Pending Donations
+        <span id="pending-badge" style="margin-left:auto;background:var(--amber);color:#1a1410;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700"></span>
+      </button>
+      <button class="nav-item" id="nav-accepted" onclick="showSection('accepted')">
+        <span class="nav-icon">✅</span> Accepted
+      </button>
+      <button class="nav-item" id="nav-monitor" onclick="showSection('monitor')">
+        <span class="nav-icon">🗺️</span> Monitor Map
+      </button>
+      <button class="nav-item" id="nav-tracking" onclick="showSection('tracking')">
+        <span class="nav-icon">📡</span> Volunteer Tracking
+      </button>
+      <button class="nav-item" id="nav-reports" onclick="showSection('reports')">
+        <span class="nav-icon">📝</span> Reports
+        <span id="reports-badge" style="margin-left:auto;background:#e05555;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700;display:none"></span>
+      </button>
+    </nav>
+    <div class="sidebar-footer">
+      <button class="btn btn-secondary btn-full" onclick="logout()">🚪 Sign Out</button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main-content">
+
+    <!-- OVERVIEW -->
+    <section id="section-overview">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">NGO Dashboard</h1>
+          <p class="page-sub">Manage incoming food donations and coordinate delivery.</p>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="stats-grid">
+          <div class="stat-card total">
+            <div class="stat-label">Total Donations</div>
+            <div class="stat-value" id="stat-total">0</div>
+            <div class="stat-icon">📦</div>
+          </div>
+          <div class="stat-card pending">
+            <div class="stat-label">Pending</div>
+            <div class="stat-value" id="stat-pending">0</div>
+            <div class="stat-icon">⏳</div>
+          </div>
+          <div class="stat-card accepted">
+            <div class="stat-label">Accepted by Us</div>
+            <div class="stat-value" id="stat-accepted">0</div>
+            <div class="stat-icon">✅</div>
+          </div>
+          <div class="stat-card in-delivery">
+            <div class="stat-label">In Delivery</div>
+            <div class="stat-value" id="stat-indelivery">0</div>
+            <div class="stat-icon">🚗</div>
+          </div>
+          <div class="stat-card delivered">
+            <div class="stat-label">Delivered</div>
+            <div class="stat-value" id="stat-delivered">0</div>
+            <div class="stat-icon">🎉</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Recent Activity</h3></div>
+          <div class="card-body">
+            <div id="recent-activity"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PENDING DONATIONS -->
+    <section id="section-pending" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Pending Donations</h1>
+          <p class="page-sub">Review and accept available food donations.</p>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="card">
+          <div class="card-header">
+            <h3>Available Donations</h3>
+            <span class="text-muted text-sm" id="pending-count"></span>
+          </div>
+          <div class="card-body">
+            <div id="pending-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACCEPTED DONATIONS -->
+    <section id="section-accepted" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Accepted Donations</h1>
+          <p class="page-sub">Manage accepted donations and assign volunteers.</p>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="card">
+          <div class="card-header"><h3>My Accepted Donations</h3></div>
+          <div class="card-body">
+            <div id="accepted-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MONITOR MAP -->
+    <section id="section-monitor" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Live Monitor</h1>
+          <p class="page-sub">Real-time view of all ongoing deliveries.</p>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="card">
+          <div class="card-header"><h3>🗺️ All Deliveries Map</h3></div>
+          <div class="card-body" style="padding:0">
+            <div id="monitor-map" style="height:500px;border-radius:0 0 14px 14px"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VOLUNTEER TRACKING -->
+    <section id="section-tracking" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Volunteer Tracking</h1>
+          <p class="page-sub">Live address and location of all active volunteers.</p>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="card">
+          <div class="card-header">
+            <h3>📡 Live Volunteer Locations</h3>
+            <span class="text-sm text-muted">Updates every 10 seconds</span>
+          </div>
+          <div class="card-body" id="tracking-list">
+            <p class="text-muted text-sm">No volunteers currently active.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REPORTS -->
+    <section id="section-reports" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Reports</h1>
+          <p class="page-sub">Food health reports from volunteers and queries from donors/volunteers.</p>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="card">
+          <div class="card-header">
+            <h3>🚨 Food Health Reports</h3>
+          </div>
+          <div class="card-body" id="health-reports-list">
+            <p class="text-muted text-sm">No food health reports yet.</p>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <div class="card-header">
+            <h3>📝 User Queries</h3>
+          </div>
+          <div class="card-body" id="user-queries-list">
+            <p class="text-muted text-sm">No queries submitted yet.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- Assign Volunteer Modal -->
+<div id="assign-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Assign Nearest Volunteer</h3>
+      <button class="modal-close" onclick="closeModal('assign-modal')">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="text-sm text-muted" style="margin-bottom:16px">
+        Volunteers sorted by distance from donor location. Nearest shown first.
+      </p>
+      <div id="volunteer-list" class="volunteer-list"></div>
+      <input type="hidden" id="assign-donation-id"/>
+      <input type="hidden" id="assign-donor-lat"/>
+      <input type="hidden" id="assign-donor-lng"/>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('assign-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="confirmAssign()">Assign Volunteer</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container" class="toast-container"></div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="../js/firebase-config.js"></script>
+<script src="../js/utils.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+let currentUser     = null;
+let allDonations    = [];
+let volunteers      = [];
+let selectedVolunteer = null;
+let monitorMap      = null;
+let monitorMarkers  = [];
+let volLocationListeners = {};
+let volAddressCache = {};   // uid → address string
+let trackingListeners = {}; // uid → firebase listener
+let volMapMarkers = {};     // donationId → { vMarker, routeLine } for multi-volunteer map
+let allReports = [];
+
+// ─── Auth ────────────────────────────────────────────────────────────────────
+auth.onAuthStateChanged(async user => {
+  if (!user) { window.location.href = '../index.html'; return; }
+  const snap = await db.ref('users/' + user.uid).once('value');
+  const userData = snap.val();
+  if (!userData || userData.role !== 'ngo') {
+    window.location.href = '../index.html'; return;
+  }
+  currentUser = { uid: user.uid, ...userData };
+  document.getElementById('user-name').textContent = userData.name;
+  document.getElementById('loading-overlay').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  loadData();
+});
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+function showSection(name) {
+  ['overview','pending','accepted','monitor','tracking','reports'].forEach(s => {
+    document.getElementById('section-' + s).classList.toggle('hidden', s !== name);
+    document.getElementById('nav-' + s).classList.toggle('active', s === name);
+  });
+  if (name === 'monitor')  setTimeout(initMonitorMap, 50);
+  if (name === 'tracking') renderTrackingPanel();
+  if (name === 'reports')  renderReports();
+}
+
+// ─── Load Data ────────────────────────────────────────────────────────────────
+function loadData() {
+  // Volunteers: load once, then keep in memory
+  db.ref('users').once('value').then(snap => {
+    volunteers = [];
+    snap.forEach(child => {
+      const u = child.val();
+      if (u.role === 'volunteer') volunteers.push({ uid: child.key, ...u });
+    });
+  }).catch(e => console.warn('Volunteers load error:', e));
+
+  // Donations: real-time listener (block body — never returns truthy)
+  db.ref('donations').off('value');
+  db.ref('donations').on('value', snap => {
+    const arr = [];
+    snap.forEach(child => {
+      const d = child.val();
+      arr.push({ id: child.key, ...d });
+    });
+    allDonations = arr.sort((a, b) => b.createdAt - a.createdAt);
+    updateStats();
+    renderAll();
+    updateMonitorMap();
+    if (!document.getElementById('section-tracking').classList.contains('hidden')) {
+      renderTrackingPanel();
+    }
+  }, err => console.error('Donations listener error:', err));
+
+  // Reports: real-time listener
+  db.ref('reports').off('value');
+  db.ref('reports').on('value', snap => {
+    allReports = [];
+    snap.forEach(child => {
+      allReports.push({ id: child.key, ...child.val() });
+    });
+    allReports.sort((a, b) => b.createdAt - a.createdAt);
+    const badge = document.getElementById('reports-badge');
+    const unread = allReports.filter(r => !r.resolved).length;
+    if (unread > 0) { badge.textContent = unread; badge.style.display = ''; }
+    else badge.style.display = 'none';
+    if (!document.getElementById('section-reports').classList.contains('hidden')) {
+      renderReports();
+    }
+  }, err => console.error('Reports listener error:', err));
+}
+
+// ─── Stats ────────────────────────────────────────────────────────────────────
+function updateStats() {
+  const pending   = allDonations.filter(d => d.status === 'pending').length;
+  const accepted  = allDonations.filter(d => d.status === 'accepted' && d.acceptedBy === currentUser.uid).length;
+  const inDel     = allDonations.filter(d => d.status === 'in-delivery').length;
+  const delivered = allDonations.filter(d => d.status === 'delivered').length;
+
+  document.getElementById('stat-total').textContent      = allDonations.length;
+  document.getElementById('stat-pending').textContent    = pending;
+  document.getElementById('stat-accepted').textContent   = accepted;
+  document.getElementById('stat-indelivery').textContent = inDel;
+  document.getElementById('stat-delivered').textContent  = delivered;
+
+  const badge = document.getElementById('pending-badge');
+  if (pending > 0) { badge.textContent = pending; badge.style.display = ''; }
+  else badge.style.display = 'none';
+  document.getElementById('pending-count').textContent = `${pending} available`;
+}
+
+// ─── Render ───────────────────────────────────────────────────────────────────
+function renderAll() {
+  renderPending();
+  renderAccepted();
+  renderRecentActivity();
+}
+
+function renderPending() {
+  const el   = document.getElementById('pending-list');
+  const list = allDonations.filter(d => d.status === 'pending');
+  if (!list.length) {
+    el.innerHTML = emptyState('⏳','No pending donations','All caught up! New donations will appear here.');
+    return;
+  }
+  el.innerHTML = `<div class="donation-list">${list.map(d => `
+    <div class="donation-card">
+      <div>
+        <div class="donation-food">🍱 ${d.food}</div>
+        <div class="donation-meta">
+          <span>📦 ${d.qty || 'N/A'}</span>
+          <span>👤 ${d.donorName}</span>
+          <span>📍 ${d.address}</span>
+          <span>🕒 ${relativeTime(d.createdAt)}</span>
+        </div>
+        ${d.description ? `<p style="font-size:13px;color:var(--text2);margin-top:6px">${d.description}</p>` : ''}
+      </div>
+      <div class="donation-actions">
+        ${statusBadge(d.status)}
+        <button class="btn btn-success btn-sm" onclick="acceptDonation('${d.id}')">✅ Accept</button>
+      </div>
+    </div>
+  `).join('')}</div>`;
+}
+
+function renderAccepted() {
+  const el   = document.getElementById('accepted-list');
+  const list = allDonations.filter(d =>
+    (d.status === 'accepted' || d.status === 'in-delivery') && d.acceptedBy === currentUser.uid
+  );
+  if (!list.length) {
+    el.innerHTML = emptyState('✅','No accepted donations','Accept pending donations to manage them here.');
+    return;
+  }
+  el.innerHTML = `<div class="donation-list">${list.map(d => `
+    <div class="donation-card">
+      <div>
+        <div class="donation-food">🍱 ${d.food}</div>
+        <div class="donation-meta">
+          <span>📦 ${d.qty || 'N/A'}</span>
+          <span>👤 ${d.donorName}</span>
+          <span>📍 ${d.address}</span>
+        </div>
+        ${d.assignedVolunteerName
+          ? `<p style="font-size:13px;color:var(--green);margin-top:6px">🚴 Volunteer: ${d.assignedVolunteerName}</p>`
+          : ''}
+        ${d.volunteerLocation
+          ? `<p style="font-size:12px;color:var(--text2);margin-top:4px" id="vol-addr-${d.id}">
+               📡 Locating volunteer...</p>`
+          : ''}
+        ${statusTimeline(d.status)}
+      </div>
+      <div class="donation-actions">
+        ${statusBadge(d.status)}
+        ${!d.assignedVolunteer
+          ? `<button class="btn btn-blue btn-sm"
+               onclick="openAssignModal('${d.id}','${d.location ? d.location.lat : ''}','${d.location ? d.location.lng : ''}')">
+               🚴 Assign Volunteer</button>`
+          : `<span class="text-sm text-muted">Volunteer assigned</span>`}
+      </div>
+    </div>
+  `).join('')}</div>`;
+
+  // Reverse-geocode volunteer addresses for in-delivery items
+  list.filter(d => d.status === 'in-delivery' && d.volunteerLocation).forEach(d => {
+    reverseGeocode(d.volunteerLocation.lat, d.volunteerLocation.lng).then(addr => {
+      const el = document.getElementById('vol-addr-' + d.id);
+      if (el) el.textContent = '📡 Volunteer at: ' + addr;
+    });
+  });
+}
+
+function renderRecentActivity() {
+  const el     = document.getElementById('recent-activity');
+  const recent = allDonations.slice(0, 8);
+  if (!recent.length) { el.innerHTML = emptyState('📋','No activity yet',''); return; }
+  el.innerHTML = `<div class="donation-list">${recent.map(d => `
+    <div class="donation-card">
+      <div>
+        <div class="donation-food">🍱 ${d.food}</div>
+        <div class="donation-meta">
+          <span>👤 ${d.donorName}</span>
+          <span>📍 ${d.address}</span>
+          <span>🕒 ${relativeTime(d.createdAt)}</span>
+        </div>
+      </div>
+      <div class="donation-actions">${statusBadge(d.status)}</div>
+    </div>
+  `).join('')}</div>`;
+}
+
+// ─── Volunteer Tracking Panel ─────────────────────────────────────────────────
+function renderTrackingPanel() {
+  const el = document.getElementById('tracking-list');
+
+  // Active in-delivery donations assigned by this NGO
+  const active = allDonations.filter(d =>
+    d.status === 'in-delivery' && d.acceptedBy === currentUser.uid && d.assignedVolunteer
+  );
+
+  if (!active.length) {
+    el.innerHTML = '<p class="text-muted text-sm">No volunteers currently on delivery.</p>';
+    return;
+  }
+
+  el.innerHTML = active.map(d => `
+    <div class="vol-track-card" id="vtcard-${d.id}">
+      <div class="pulse-dot"></div>
+      <div class="vol-track-info">
+        <div class="vol-track-name">🚴 ${d.assignedVolunteerName || 'Volunteer'}</div>
+        <div style="font-size:12px;color:var(--text3)">Delivering: <b>${d.food}</b> → ${d.donorName}</div>
+        <div class="vol-track-addr" id="vtaddr-${d.id}">📡 Fetching location...</div>
+        <div class="vol-track-time" id="vttime-${d.id}"></div>
+      </div>
+    </div>
+  `).join('');
+
+  // Attach real-time listeners for each active delivery
+  active.forEach(d => {
+    // Detach old listener if any
+    if (trackingListeners[d.id]) {
+      db.ref('donations/' + d.id + '/volunteerLocation').off('value', trackingListeners[d.id]);
+    }
+    trackingListeners[d.id] = db.ref('donations/' + d.id + '/volunteerLocation')
+      .on('value', snap => {
+        const loc = snap.val();
+        const addrEl = document.getElementById('vtaddr-' + d.id);
+        const timeEl = document.getElementById('vttime-' + d.id);
+        if (!loc || !addrEl) return;
+        timeEl && (timeEl.textContent = 'Last updated: ' + new Date().toLocaleTimeString());
+        reverseGeocode(loc.lat, loc.lng).then(addr => {
+          if (addrEl) addrEl.textContent = '📍 ' + addr;
+        });
+      });
+  });
+}
+
+// ─── Reverse Geocode (Nominatim) ──────────────────────────────────────────────
+async function reverseGeocode(lat, lng) {
+  const key = lat.toFixed(4) + ',' + lng.toFixed(4);
+  if (volAddressCache[key]) return volAddressCache[key];
+  try {
+    const res  = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
+      { headers: { 'Accept-Language': 'en' } }
+    );
+    const data = await res.json();
+    const addr = data.display_name
+      ? data.display_name.split(',').slice(0, 4).join(', ')
+      : `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    volAddressCache[key] = addr;
+    return addr;
+  } catch {
+    return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  }
+}
+
+// ─── Haversine Distance (km) ──────────────────────────────────────────────────
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R  = 6371;
+  const dL = (lat2 - lat1) * Math.PI / 180;
+  const dG = (lng2 - lng1) * Math.PI / 180;
+  const a  = Math.sin(dL/2)**2 +
+             Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180) * Math.sin(dG/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+// ─── Accept Donation ──────────────────────────────────────────────────────────
+async function acceptDonation(id) {
+  if (!confirm('Accept this donation?')) return;
+  showLoading('Accepting donation...');
+  try {
+    await db.ref('donations/' + id).update({
+      status:         'accepted',
+      acceptedBy:     currentUser.uid,
+      acceptedByName: currentUser.name,
+      acceptedAt:     Date.now()
+    });
+    hideLoading();
+    showToast('Donation accepted! Now assign a volunteer.', 'success');
+    showSection('accepted');
+  } catch (e) {
+    hideLoading();
+    showToast(e.message, 'error');
+  }
+}
+
+// ─── Assign Modal (with proximity sort) ──────────────────────────────────────
+function openAssignModal(donationId, donorLat, donorLng) {
+  document.getElementById('assign-donation-id').value = donationId;
+  document.getElementById('assign-donor-lat').value   = donorLat;
+  document.getElementById('assign-donor-lng').value   = donorLng;
+  selectedVolunteer = null;
+
+  const listEl      = document.getElementById('volunteer-list');
+  const hasDonorLoc = donorLat && donorLng;
+
+  if (!volunteers.length) {
+    listEl.innerHTML = emptyState('🚴','No volunteers found','Volunteers need to register first.');
+    openModal('assign-modal');
+    return;
+  }
+
+  // Build set of busy volunteer UIDs (already have an in-delivery donation)
+  const busyUids = new Set(
+    allDonations
+      .filter(d => d.status === 'in-delivery' && d.assignedVolunteer)
+      .map(d => d.assignedVolunteer)
+  );
+
+  // Annotate volunteers with distance + busy status
+  let sorted = volunteers.map(v => {
+    const loc  = v.lastLocation;
+    const dist = (hasDonorLoc && loc)
+      ? haversineKm(parseFloat(donorLat), parseFloat(donorLng), loc.lat, loc.lng)
+      : Infinity;
+    return { ...v, _dist: dist, _busy: busyUids.has(v.uid) };
+  });
+
+  // Sort: free volunteers first (nearest → farthest), then busy volunteers
+  sorted.sort((a, b) => {
+    if (a._busy !== b._busy) return a._busy ? 1 : -1; // free first
+    return a._dist - b._dist;                          // then nearest
+  });
+
+  // Index of first free volunteer (for ⭐ badge)
+  const firstFreeIdx = sorted.findIndex(v => !v._busy);
+
+  listEl.innerHTML = sorted.map((v, i) => {
+    const isBusy   = v._busy;
+    const hasLoc   = v.lastLocation && v._dist !== Infinity;
+    const distText = hasLoc
+      ? (v._dist < 1
+          ? `${(v._dist * 1000).toFixed(0)} m away`
+          : `${v._dist.toFixed(1)} km away`)
+      : 'Location unknown';
+    const addrKey  = hasLoc ? `${v.lastLocation.lat.toFixed(4)},${v.lastLocation.lng.toFixed(4)}` : '';
+    const addrText = volAddressCache[addrKey] || (hasLoc ? 'Fetching address...' : '—');
+
+    // Find what the busy volunteer is currently delivering
+    const busyDelivery = isBusy
+      ? allDonations.find(d => d.status === 'in-delivery' && d.assignedVolunteer === v.uid)
+      : null;
+
+    return `
+      <div class="volunteer-item ${isBusy ? 'busy' : ''}" id="vol-${v.uid}"
+           onclick="${isBusy ? '' : `selectVolunteer('${v.uid}','${v.name}')`}">
+        ${!isBusy && i === firstFreeIdx && hasDonorLoc && hasLoc
+          ? '<span class="nearest-badge">⭐ Nearest Free</span>' : ''}
+        ${isBusy ? '<span class="busy-badge">🔴 Busy</span>' : ''}
+        <div style="font-size:20px">${isBusy ? '⏳' : '🚴'}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:600">${v.name}</div>
+          <div class="text-sm text-muted">${v.email}</div>
+          ${isBusy
+            ? `<div class="vol-busy-label">Currently delivering: ${busyDelivery ? busyDelivery.food : 'a donation'}</div>`
+            : `<div class="vol-free-label">✅ Available</div>`}
+          ${hasDonorLoc
+            ? `<div class="vol-distance">📍 ${distText}</div>
+               <div class="vol-address" id="vaddr-${v.uid}">${addrText}</div>`
+            : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // Fetch addresses asynchronously
+  sorted.filter(v => v.lastLocation && v._dist !== Infinity).forEach(v => {
+    const cacheKey = `${v.lastLocation.lat.toFixed(4)},${v.lastLocation.lng.toFixed(4)}`;
+    if (!volAddressCache[cacheKey]) {
+      reverseGeocode(v.lastLocation.lat, v.lastLocation.lng).then(addr => {
+        const el = document.getElementById('vaddr-' + v.uid);
+        if (el) el.textContent = addr;
+      });
+    }
+  });
+
+  // Auto-select the nearest free volunteer
+  if (firstFreeIdx !== -1) {
+    const nearest = sorted[firstFreeIdx];
+    setTimeout(() => selectVolunteer(nearest.uid, nearest.name), 100);
+  }
+
+  openModal('assign-modal');
+}
+
+function selectVolunteer(uid, name) {
+  document.querySelectorAll('.volunteer-item').forEach(el => el.classList.remove('selected'));
+  document.getElementById('vol-' + uid)?.classList.add('selected');
+  selectedVolunteer = { uid, name };
+}
+
+async function confirmAssign() {
+  if (!selectedVolunteer) { showToast('Please select a volunteer', 'error'); return; }
+  const donationId = document.getElementById('assign-donation-id').value;
+  showLoading('Assigning volunteer...');
+  try {
+    await db.ref('donations/' + donationId).update({
+      assignedVolunteer:     selectedVolunteer.uid,
+      assignedVolunteerName: selectedVolunteer.name
+    });
+    hideLoading();
+    closeModal('assign-modal');
+    showToast(`Volunteer ${selectedVolunteer.name} assigned!`, 'success');
+  } catch (e) {
+    hideLoading();
+    showToast(e.message, 'error');
+  }
+}
+
+// ─── Monitor Map ──────────────────────────────────────────────────────────────
+function initMonitorMap() {
+  try {
+    if (monitorMap) { monitorMap.invalidateSize(); updateMonitorMap(); return; }
+    monitorMap = L.map('monitor-map').setView([20.5937, 78.9629], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(monitorMap);
+    updateMonitorMap();
+  } catch(err) { console.warn('Monitor map init failed:', err); }
+}
+
+function updateMonitorMap() {
+  if (!monitorMap) return;
+  monitorMarkers.forEach(m => monitorMap.removeLayer(m));
+  monitorMarkers = [];
+
+  const active = allDonations.filter(d =>
+    d.status === 'in-delivery' || d.status === 'accepted'
+  );
+
+  // Clean up listeners & markers for inactive donations
+  Object.keys(volLocationListeners).forEach(id => {
+    if (!active.find(d => d.id === id)) {
+      db.ref('donations/' + id + '/volunteerLocation').off('value', volLocationListeners[id]);
+      delete volLocationListeners[id];
+      if (volMapMarkers[id]) {
+        if (volMapMarkers[id].vMarker) monitorMap.removeLayer(volMapMarkers[id].vMarker);
+        if (volMapMarkers[id].routeLine) monitorMap.removeLayer(volMapMarkers[id].routeLine);
+        delete volMapMarkers[id];
+      }
+    }
+  });
+
+  active.forEach(d => {
+    // Donor marker
+    if (d.location) {
+      const icon = L.divIcon({
+        html: `<div style="background:var(--amber);width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3)">🏠</div>`,
+        iconSize: [32,32], iconAnchor: [16,16], className: ''
+      });
+      const m = L.marker([d.location.lat, d.location.lng], { icon })
+        .addTo(monitorMap)
+        .bindPopup(`<b>${d.food}</b><br>Donor: ${d.donorName}<br>${d.address}`);
+      monitorMarkers.push(m);
+    }
+
+    // Volunteer real-time marker — use volMapMarkers[d.id] to store per-donation
+    if (d.status === 'in-delivery' && !volLocationListeners[d.id]) {
+      volMapMarkers[d.id] = { vMarker: null, routeLine: null };
+      volLocationListeners[d.id] = db.ref('donations/' + d.id + '/volunteerLocation')
+        .on('value', async snap => {
+          const loc = snap.val();
+          if (!loc || !monitorMap) return;
+          const store = volMapMarkers[d.id];
+          if (!store) return;
+          if (store.vMarker) monitorMap.removeLayer(store.vMarker);
+          if (store.routeLine) monitorMap.removeLayer(store.routeLine);
+
+          const addr = await reverseGeocode(loc.lat, loc.lng);
+          const icon = L.divIcon({
+            html: `<div style="background:#6a9fd8;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;border:2px solid white;box-shadow:0 0 0 5px rgba(106,159,216,0.3)">🚴</div>`,
+            iconSize: [32,32], iconAnchor: [16,16], className: ''
+          });
+          store.vMarker = L.marker([loc.lat, loc.lng], { icon })
+            .addTo(monitorMap)
+            .bindPopup(`<b>🚴 ${d.assignedVolunteerName || 'Volunteer'}</b><br>📍 ${addr}<br>Delivering: ${d.food}`);
+
+          if (d.location) {
+            store.routeLine = L.polyline(
+              [[d.location.lat, d.location.lng], [loc.lat, loc.lng]],
+              { color: '#e8a838', weight: 2, dashArray: '6 4', opacity: 0.8 }
+            ).addTo(monitorMap);
+          }
+        });
+    }
+  });
+
+  // Fit bounds to show all markers if there are any
+  const allLayers = [...monitorMarkers];
+  Object.values(volMapMarkers).forEach(s => { if (s.vMarker) allLayers.push(s.vMarker); });
+  if (allLayers.length > 1) {
+    const group = L.featureGroup(allLayers);
+    monitorMap.fitBounds(group.getBounds(), { padding: [50, 50] });
+  }
+}
+
+// ─── Reports ──────────────────────────────────────────────────────────────────
+function renderReports() {
+  const healthEl = document.getElementById('health-reports-list');
+  const queryEl = document.getElementById('user-queries-list');
+
+  const healthReports = allReports.filter(r => r.type === 'food-health');
+  const queries = allReports.filter(r => r.type === 'query');
+
+  if (!healthReports.length) {
+    healthEl.innerHTML = '<p class="text-muted text-sm">No food health reports yet.</p>';
+  } else {
+    healthEl.innerHTML = healthReports.map(r => {
+      const donation = allDonations.find(d => d.id === r.donationId);
+      const isCancelled = donation && donation.status === 'cancelled';
+      return `
+        <div class="report-card unhealthy">
+          <div class="report-header">
+            <div class="report-title">🚨 ${r.foodName || 'Unknown Food'}</div>
+            ${isCancelled ? '<span class="cancelled-tag">❌ Cancelled</span>' : ''}
+            ${r.resolved ? '<span style="color:var(--green);font-size:12px;font-weight:600">✅ Resolved</span>' : ''}
+          </div>
+          <div class="report-meta">
+            Reported by: <b>${r.volunteerName || 'Volunteer'}</b> · ${relativeTime(r.createdAt)}
+            ${donation ? ` · Donor: <b>${donation.donorName}</b>` : ''}
+          </div>
+          <div class="report-body">
+            <b>Reason:</b> ${r.reason || 'Food found unhealthy'}<br>
+            ${r.details ? `<b>Details:</b> ${r.details}` : ''}
+          </div>
+          ${!isCancelled && !r.resolved ? `
+            <div class="report-actions">
+              <button class="btn btn-sm" style="background:#e05555;color:#fff" onclick="cancelUnhealthyOrder('${r.donationId}','${r.id}')">❌ Cancel Order & Notify Donor</button>
+              <button class="btn btn-secondary btn-sm" onclick="resolveReport('${r.id}')">✅ Mark Resolved</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  if (!queries.length) {
+    queryEl.innerHTML = '<p class="text-muted text-sm">No queries submitted yet.</p>';
+  } else {
+    queryEl.innerHTML = queries.map(r => `
+      <div class="report-card query">
+        <div class="report-header">
+          <div class="report-title">📝 ${r.subject || 'Query'}</div>
+          <span style="font-size:11px;color:var(--text3)">${r.fromRole || ''}</span>
+        </div>
+        <div class="report-meta">From: <b>${r.fromName || 'User'}</b> · ${relativeTime(r.createdAt)}</div>
+        <div class="report-body">${r.message || ''}</div>
+        ${!r.resolved ? `
+          <div class="report-actions">
+            <button class="btn btn-secondary btn-sm" onclick="resolveReport('${r.id}')">✅ Mark Resolved</button>
+          </div>
+        ` : '<div style="margin-top:6px;font-size:12px;color:var(--green);font-weight:600">✅ Resolved</div>'}
+      </div>
+    `).join('');
+  }
+}
+
+async function cancelUnhealthyOrder(donationId, reportId) {
+  if (!confirm('Cancel this order and notify the donor that the food is unsuitable?')) return;
+  showLoading('Cancelling order...');
+  try {
+    const donation = allDonations.find(d => d.id === donationId);
+    await db.ref('donations/' + donationId).update({
+      status: 'cancelled',
+      cancelledAt: Date.now(),
+      cancelReason: 'Food found unhealthy by volunteer during inspection'
+    });
+    await db.ref('reports/' + reportId).update({ resolved: true });
+    // Send notification to donor
+    if (donation && donation.donorId) {
+      await db.ref('notifications/' + donation.donorId).push({
+        type: 'order-cancelled',
+        message: `Your donation "${donation.food}" has been cancelled. Reason: The food was found unsuitable for donation during volunteer inspection.`,
+        donationId: donationId,
+        createdAt: Date.now(),
+        read: false
+      });
+    }
+    hideLoading();
+    showToast('Order cancelled. Donor has been notified.', 'success');
+  } catch (e) {
+    hideLoading();
+    showToast(e.message, 'error');
+  }
+}
+
+async function resolveReport(reportId) {
+  try {
+    await db.ref('reports/' + reportId).update({ resolved: true });
+    showToast('Report marked as resolved.', 'success');
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+}
+
+function logout() {
+  // Clean up all real-time listeners
+  Object.keys(volLocationListeners).forEach(id =>
+    db.ref('donations/' + id + '/volunteerLocation').off()
+  );
+  Object.keys(trackingListeners).forEach(id =>
+    db.ref('donations/' + id + '/volunteerLocation').off()
+  );
+  db.ref('reports').off();
+  auth.signOut().then(() => window.location.href = '../index.html');
+}
+</script>
+</body>
+</html>

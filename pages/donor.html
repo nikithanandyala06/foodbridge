@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>FoodBridge – Donor Dashboard</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+</head>
+<body>
+
+<div id="loading-overlay" class="loading-overlay">
+  <div class="spinner"></div>
+  <div style="color:var(--text2);font-size:14px">Loading your dashboard...</div>
+</div>
+
+<div class="app-layout hidden" id="app">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-logo">
+        <div class="logo-icon">🌾</div>
+        <div class="logo-text">FoodBridge</div>
+      </div>
+    </div>
+    <div class="sidebar-user">
+      <div class="user-avatar">🧑</div>
+      <div class="user-info">
+        <div class="user-name" id="user-name">Loading...</div>
+        <div class="user-role">Donor</div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Menu</div>
+      <button class="nav-item active" id="nav-overview" onclick="showSection('overview')">
+        <span class="nav-icon">📊</span> Overview
+      </button>
+      <button class="nav-item" id="nav-donate" onclick="showSection('donate')">
+        <span class="nav-icon">➕</span> Donate Food
+      </button>
+      <button class="nav-item" id="nav-mydonations" onclick="showSection('mydonations')">
+        <span class="nav-icon">📋</span> My Donations
+      </button>
+      <button class="nav-item" id="nav-track" onclick="showSection('track')">
+        <span class="nav-icon">🗺️</span> Track Delivery
+      </button>
+      <button class="nav-item" id="nav-reports" onclick="showSection('reports')">
+        <span class="nav-icon">📝</span> Reports
+      </button>
+    </nav>
+    <div class="sidebar-footer">
+      <button class="btn btn-secondary btn-full" onclick="logout()">🚪 Sign Out</button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main-content">
+
+    <!-- OVERVIEW SECTION -->
+    <section id="section-overview">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Dashboard</h1>
+          <p class="page-sub">Track your food donations and impact.</p>
+        </div>
+        <button class="btn btn-primary" onclick="showSection('donate')">+ New Donation</button>
+      </div>
+      <div class="page-body">
+        <div class="stats-grid">
+          <div class="stat-card total">
+            <div class="stat-label">Total Donations</div>
+            <div class="stat-value" id="stat-total">0</div>
+            <div class="stat-icon">📦</div>
+          </div>
+          <div class="stat-card pending">
+            <div class="stat-label">Pending</div>
+            <div class="stat-value" id="stat-pending">0</div>
+            <div class="stat-icon">⏳</div>
+          </div>
+          <div class="stat-card accepted">
+            <div class="stat-label">Accepted</div>
+            <div class="stat-value" id="stat-accepted">0</div>
+            <div class="stat-icon">✅</div>
+          </div>
+          <div class="stat-card in-delivery">
+            <div class="stat-label">In Delivery</div>
+            <div class="stat-value" id="stat-indelivery">0</div>
+            <div class="stat-icon">🚗</div>
+          </div>
+          <div class="stat-card delivered">
+            <div class="stat-label">Delivered</div>
+            <div class="stat-value" id="stat-delivered">0</div>
+            <div class="stat-icon">🎉</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Recent Donations</h3>
+          </div>
+          <div class="card-body">
+            <div id="recent-list">
+              <div class="empty-state">
+                <div class="empty-icon">📦</div>
+                <h4>No donations yet</h4>
+                <p>Start by donating surplus food to help your community.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DONATE SECTION -->
+    <section id="section-donate" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Donate Food</h1>
+          <p class="page-sub">Fill in the details about your surplus food.</p>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><h3>🍱 Donation Details</h3></div>
+            <div class="card-body">
+              <div class="form-group">
+                <label>Food Name *</label>
+                <input type="text" id="food-name" placeholder="e.g. Rice, Biryani, Vegetables"/>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Quantity *</label>
+                  <input type="text" id="food-qty" placeholder="e.g. 10 kg, 50 plates"/>
+                </div>
+                <div class="form-group">
+                  <label>Date & Time *</label>
+                  <input type="datetime-local" id="food-datetime"/>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Description</label>
+                <textarea id="food-desc" placeholder="Any additional details (allergens, storage requirements...)"></textarea>
+              </div>
+              <div class="form-group">
+                <label>Pickup Address *</label>
+                <input type="text" id="food-address" placeholder="Full address for pickup"/>
+              </div>
+              <div class="form-group">
+                <label>Location</label>
+                <div style="display:flex;gap:10px;align-items:center">
+                  <input type="text" id="food-location-display" placeholder="Use button to auto-detect →" readonly/>
+                  <button class="btn btn-secondary btn-sm" onclick="captureLocation()" style="white-space:nowrap">📍 Detect</button>
+                </div>
+              </div>
+              <div class="mt-16">
+                <button class="btn btn-primary btn-full" onclick="submitDonation()">
+                  🌾 Submit Donation
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>📍 Your Location</h3></div>
+            <div class="card-body" style="padding:0">
+              <div id="donate-map" style="height:400px;border-radius:0 0 14px 14px"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MY DONATIONS SECTION -->
+    <section id="section-mydonations" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">My Donations</h1>
+          <p class="page-sub">All your submitted food donations.</p>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="card">
+          <div class="card-header">
+            <h3>Donation History</h3>
+            <select id="filter-status" onchange="filterDonations()" style="background:var(--surface);border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:6px;font-family:inherit">
+              <option value="all">All Statuses</option>
+              <option value="pending">Pending</option>
+              <option value="accepted">Accepted</option>
+              <option value="in-delivery">In Delivery</option>
+              <option value="delivered">Delivered</option>
+            </select>
+          </div>
+          <div class="card-body">
+            <div id="donations-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRACK SECTION -->
+    <section id="section-track" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Track Delivery</h1>
+          <p class="page-sub">Real-time tracking of your donations in transit.</p>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="grid-map">
+          <div>
+            <div class="card" style="margin-bottom:16px">
+              <div class="card-header"><h3>Active Deliveries</h3></div>
+              <div class="card-body">
+                <div id="active-deliveries-list"></div>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>🗺️ Live Map</h3></div>
+            <div class="card-body" style="padding:0">
+              <div id="track-map" style="height:480px;border-radius:0 0 14px 14px"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REPORTS -->
+    <section id="section-reports" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Submit a Report</h1>
+          <p class="page-sub">Report issues or submit queries to the NGO.</p>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="card">
+          <div class="card-header"><h3>📝 Submit Query / Issue</h3></div>
+          <div class="card-body">
+            <div class="form-group">
+              <label>Subject *</label>
+              <input type="text" id="report-subject" placeholder="e.g. Pickup delay, Missing items..."/>
+            </div>
+            <div class="form-group">
+              <label>Message *</label>
+              <textarea id="report-message" placeholder="Describe your issue or query in detail..."></textarea>
+            </div>
+            <button class="btn btn-primary" onclick="submitQuery()">📨 Submit Report</button>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <div class="card-header"><h3>📄 My Past Reports</h3></div>
+          <div class="card-body" id="my-reports-list">
+            <p class="text-muted text-sm">No reports submitted yet.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- Notification Banner -->
+<div id="notification-banner" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#e05555;color:#fff;padding:12px 20px;font-size:14px;text-align:center;box-shadow:0 2px 12px rgba(0,0,0,0.3)">
+  <span id="notification-text"></span>
+  <button onclick="document.getElementById('notification-banner').style.display='none'" style="background:none;border:none;color:#fff;font-size:18px;margin-left:16px;cursor:pointer">×</button>
+</div>
+
+<div id="toast-container" class="toast-container"></div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="../js/firebase-config.js"></script>
+<script src="../js/utils.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+let currentUser = null;
+let myDonations = [];
+let donateMap = null, donateMarker = null;
+let trackMap = null, donorMarker = null, volunteerMarker = null;
+let capturedLocation = null;
+let activeTrackListener = null;
+
+// ---------- Auth ----------
+auth.onAuthStateChanged(async user => {
+  if (!user) { window.location.href = '../index.html'; return; }
+  const snap = await db.ref('users/' + user.uid).once('value');
+  const userData = snap.val();
+  if (!userData || userData.role !== 'donor') {
+    window.location.href = '../index.html'; return;
+  }
+  currentUser = { uid: user.uid, ...userData };
+  document.getElementById('user-name').textContent = userData.name;
+  document.getElementById('loading-overlay').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  loadDonations();
+
+  // Set default datetime
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  document.getElementById('food-datetime').value = now.toISOString().slice(0, 16);
+});
+
+// ---------- Section Navigation ----------
+function showSection(name) {
+  ['overview', 'donate', 'mydonations', 'track', 'reports'].forEach(s => {
+    document.getElementById('section-' + s).classList.toggle('hidden', s !== name);
+    document.getElementById('nav-' + s).classList.toggle('active', s === name);
+  });
+  if (name === 'donate') setTimeout(initDonateMap, 50);
+  if (name === 'track') setTimeout(initTrackMap, 50);
+  if (name === 'reports') loadMyReports();
+}
+
+// ---------- Donate Map ----------
+function initDonateMap() {
+  try {
+    if (donateMap) { donateMap.invalidateSize(); return; }
+    donateMap = L.map('donate-map').setView([20.5937, 78.9629], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(donateMap);
+
+    donateMap.on('click', e => {
+      capturedLocation = { lat: e.latlng.lat, lng: e.latlng.lng };
+      if (donateMarker) donateMap.removeLayer(donateMarker);
+      donateMarker = L.marker([capturedLocation.lat, capturedLocation.lng],
+        { title: 'Pickup Location' }).addTo(donateMap);
+      document.getElementById('food-location-display').value =
+        `${capturedLocation.lat.toFixed(5)}, ${capturedLocation.lng.toFixed(5)}`;
+    });
+  } catch(err) { console.warn('Donate map init failed:', err); }
+}
+
+async function captureLocation() {
+  try {
+    showToast('Detecting your location...', 'info');
+    const loc = await getCurrentLocation();
+    capturedLocation = loc;
+    document.getElementById('food-location-display').value =
+      `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`;
+    if (donateMap) {
+      donateMap.setView([loc.lat, loc.lng], 14);
+      if (donateMarker) donateMap.removeLayer(donateMarker);
+      donateMarker = L.marker([loc.lat, loc.lng]).addTo(donateMap)
+        .bindPopup('📍 Your Location').openPopup();
+    }
+    showToast('Location captured!', 'success');
+  } catch (e) {
+    showToast('Could not detect location: ' + e.message, 'error');
+  }
+}
+
+// ---------- Submit Donation ----------
+async function submitDonation() {
+  const food = document.getElementById('food-name').value.trim();
+  const qty  = document.getElementById('food-qty').value.trim();
+  const dt   = document.getElementById('food-datetime').value;
+  const desc = document.getElementById('food-desc').value.trim();
+  const addr = document.getElementById('food-address').value.trim();
+
+  if (!food || !qty || !dt || !addr) {
+    showToast('Please fill all required fields', 'error'); return;
+  }
+
+  showLoading('Submitting donation...');
+  try {
+    const newRef = db.ref('donations').push();
+    await newRef.set({
+      donorId: currentUser.uid,
+      donorName: currentUser.name,
+      food, qty, description: desc, address: addr,
+      dateTime: dt,
+      location: capturedLocation || null,
+      status: 'pending',
+      createdAt: Date.now()
+    });
+    hideLoading();
+    showToast('Donation submitted! Thank you 🌾', 'success');
+    // Reset form
+    ['food-name','food-qty','food-desc','food-address','food-location-display'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+    capturedLocation = null;
+    if (donateMarker) { donateMap.removeLayer(donateMarker); donateMarker = null; }
+    showSection('mydonations');
+  } catch (e) {
+    hideLoading();
+    showToast(e.message, 'error');
+  }
+}
+
+// ---------- Load Donations ----------
+function loadDonations() {
+  db.ref('donations').orderByChild('donorId').equalTo(currentUser.uid)
+    .on('value', snap => {
+      myDonations = [];
+      snap.forEach(child => {
+        myDonations.push({ id: child.key, ...child.val() });
+      });
+      myDonations.sort((a, b) => b.createdAt - a.createdAt);
+      updateStats();
+      renderRecentList();
+      renderDonationsList();
+      renderActiveDeliveries();
+    });
+}
+
+function updateStats() {
+  const counts = { pending: 0, accepted: 0, 'in-delivery': 0, delivered: 0 };
+  myDonations.forEach(d => { if (counts[d.status] !== undefined) counts[d.status]++; });
+  document.getElementById('stat-total').textContent = myDonations.length;
+  document.getElementById('stat-pending').textContent = counts.pending;
+  document.getElementById('stat-accepted').textContent = counts.accepted;
+  document.getElementById('stat-indelivery').textContent = counts['in-delivery'];
+  document.getElementById('stat-delivered').textContent = counts.delivered;
+}
+
+function renderRecentList() {
+  const el = document.getElementById('recent-list');
+  const recent = myDonations.slice(0, 5);
+  if (!recent.length) {
+    el.innerHTML = emptyState('📦', 'No donations yet', 'Start by donating surplus food.'); return;
+  }
+  el.innerHTML = `<div class="donation-list">${recent.map(d => donationCard(d)).join('')}</div>`;
+}
+
+function filterDonations() {
+  renderDonationsList();
+}
+
+function renderDonationsList() {
+  const el = document.getElementById('donations-list');
+  const filter = document.getElementById('filter-status')?.value || 'all';
+  const list = filter === 'all' ? myDonations : myDonations.filter(d => d.status === filter);
+  if (!list.length) {
+    el.innerHTML = emptyState('📋', 'No donations found', 'Try changing the filter.'); return;
+  }
+  el.innerHTML = `<div class="donation-list">${list.map(d => donationCard(d, true)).join('')}</div>`;
+}
+
+function donationCard(d, showTimeline = false) {
+  return `
+    <div class="donation-card">
+      <div>
+        <div class="donation-food">🍱 ${d.food}</div>
+        <div class="donation-meta">
+          <span>📦 ${d.qty}</span>
+          <span>📍 ${d.address}</span>
+          <span>🕒 ${formatDate(d.createdAt)}</span>
+        </div>
+        ${showTimeline ? statusTimeline(d.status) : ''}
+      </div>
+      <div class="donation-actions">
+        ${statusBadge(d.status)}
+        ${(d.status === 'in-delivery' || d.status === 'accepted') ?
+          `<button class="btn btn-blue btn-sm" onclick="trackDonation('${d.id}')">Track</button>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function renderActiveDeliveries() {
+  const el = document.getElementById('active-deliveries-list');
+  if (!el) return;
+  const active = myDonations.filter(d => d.status === 'in-delivery' || d.status === 'accepted');
+  if (!active.length) {
+    el.innerHTML = emptyState('🚗', 'No active deliveries', 'Accepted donations will appear here for tracking.'); return;
+  }
+  el.innerHTML = `<div class="donation-list">${active.map(d => `
+    <div class="donation-card" style="cursor:pointer" onclick="trackDonation('${d.id}')">
+      <div>
+        <div class="donation-food">🍱 ${d.food}</div>
+        <div class="donation-meta">
+          <span>📍 ${d.address}</span>
+        </div>
+      </div>
+      <div class="donation-actions">${statusBadge(d.status)}</div>
+    </div>
+  `).join('')}</div>`;
+}
+
+// ---------- Tracking Map ----------
+function initTrackMap() {
+  try {
+    if (trackMap) { trackMap.invalidateSize(); return; }
+    trackMap = L.map('track-map').setView([20.5937, 78.9629], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(trackMap);
+  } catch(err) { console.warn('Track map init failed:', err); }
+}
+
+function trackDonation(id) {
+  showSection('track');
+  const donation = myDonations.find(d => d.id === id);
+  if (!donation) return;
+
+  if (activeTrackListener) activeTrackListener();
+
+  // Wait for section to be visible before using map
+  setTimeout(() => {
+    if (!trackMap) initTrackMap();
+
+    // Place donor marker
+    if (donation.location && trackMap) {
+      if (donorMarker) trackMap.removeLayer(donorMarker);
+      const donorIcon = L.divIcon({
+        html: '<div style="background:#e8a838;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;border:2px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.4)">🏠</div>',
+        iconSize: [32, 32], iconAnchor: [16, 16], className: ''
+      });
+      donorMarker = L.marker([donation.location.lat, donation.location.lng], { icon: donorIcon })
+        .addTo(trackMap).bindPopup(`📍 Donor: ${donation.address}`);
+      trackMap.setView([donation.location.lat, donation.location.lng], 14);
+    }
+
+    // Listen for volunteer location
+    activeTrackListener = db.ref('donations/' + id + '/volunteerLocation').on('value', snap => {
+      const loc = snap.val();
+      if (!loc || !trackMap) return;
+      if (volunteerMarker) trackMap.removeLayer(volunteerMarker);
+      const volIcon = L.divIcon({
+        html: '<div class="pulse" style="background:#6a9fd8;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;border:2px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.4)">🚴</div>',
+        iconSize: [32, 32], iconAnchor: [16, 16], className: ''
+      });
+      volunteerMarker = L.marker([loc.lat, loc.lng], { icon: volIcon })
+        .addTo(trackMap).bindPopup('🚴 Volunteer Location').openPopup();
+
+      // Draw line between donor and volunteer
+      if (donation.location) {
+        if (window._trackLine) trackMap.removeLayer(window._trackLine);
+        window._trackLine = L.polyline(
+          [[donation.location.lat, donation.location.lng], [loc.lat, loc.lng]],
+          { color: '#e8a838', weight: 2, dashArray: '6 4' }
+        ).addTo(trackMap);
+        trackMap.fitBounds(window._trackLine.getBounds(), { padding: [40, 40] });
+      }
+    });
+  }, 80);
+}
+
+function logout() {
+  auth.signOut().then(() => window.location.href = '../index.html');
+}
+
+// ---------- Submit Query ----------
+async function submitQuery() {
+  const subject = document.getElementById('report-subject').value.trim();
+  const message = document.getElementById('report-message').value.trim();
+  if (!subject || !message) { showToast('Please fill subject and message.', 'error'); return; }
+  showLoading('Submitting report...');
+  try {
+    await db.ref('reports').push({
+      type: 'query',
+      fromUid: currentUser.uid,
+      fromName: currentUser.name,
+      fromRole: 'Donor',
+      subject, message,
+      resolved: false,
+      createdAt: Date.now()
+    });
+    hideLoading();
+    showToast('Report submitted successfully!', 'success');
+    document.getElementById('report-subject').value = '';
+    document.getElementById('report-message').value = '';
+    loadMyReports();
+  } catch (e) {
+    hideLoading();
+    showToast(e.message, 'error');
+  }
+}
+
+// ---------- Load My Reports ----------
+function loadMyReports() {
+  db.ref('reports').orderByChild('fromUid').equalTo(currentUser.uid).once('value', snap => {
+    const el = document.getElementById('my-reports-list');
+    const reports = [];
+    snap.forEach(child => reports.push({ id: child.key, ...child.val() }));
+    reports.sort((a, b) => b.createdAt - a.createdAt);
+    if (!reports.length) {
+      el.innerHTML = '<p class="text-muted text-sm">No reports submitted yet.</p>';
+      return;
+    }
+    el.innerHTML = reports.map(r => `
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:8px;border-left:4px solid var(--amber)">
+        <div style="font-weight:600;font-size:14px">\ud83d\udcdd ${r.subject || 'Query'}</div>
+        <div style="font-size:12px;color:var(--text3);margin-top:4px">${relativeTime(r.createdAt)}</div>
+        <div style="font-size:13px;color:var(--text2);margin-top:6px">${r.message || ''}</div>
+        <div style="margin-top:6px;font-size:12px;font-weight:600;color:${r.resolved ? 'var(--green)' : '#e05555'}">${r.resolved ? '\u2705 Resolved' : '\u23f3 Pending'}</div>
+      </div>
+    `).join('');
+  });
+}
+
+// ---------- Check Notifications (cancelled orders) ----------
+function checkDonorNotifications() {
+  if (!currentUser) return;
+  db.ref('notifications/' + currentUser.uid).orderByChild('read').equalTo(false).on('value', snap => {
+    snap.forEach(child => {
+      const n = child.val();
+      if (n.type === 'order-cancelled') {
+        const banner = document.getElementById('notification-banner');
+        const text = document.getElementById('notification-text');
+        banner.style.display = '';
+        text.textContent = n.message;
+        // Mark as read
+        db.ref('notifications/' + currentUser.uid + '/' + child.key + '/read').set(true);
+      }
+    });
+  });
+}
+
+// Start checking notifications after auth
+setTimeout(() => { if (currentUser) checkDonorNotifications(); }, 2000);
+</script>
+</body>
+</html>
